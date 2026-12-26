@@ -54,6 +54,14 @@ void HandleRpcService::handleRpcLogin(bool result, const QString &targetAppname,
     if (result) {
         SendRpcService::instance()->createRpcSender(appName, ip, UNI_RPC_PORT_BASE);
         SendRpcService::instance()->setTargetAppName(appName, targetAppname);
+        // 回执发送（doReplyTransfer）按 MainAppName 查找发送通道，而登录这里只登记了
+        // 目标应用名；必须同时按对端应用名登记同一 ip，否则首次接受后回执查不到通道被丢弃
+        if (appName != targetAppname) {
+            // 回执最终以 targetAppname 作为报文里的 tarAppname（V20 对调后用它找应用），
+            // 因此别名通道的目标名必须保持 targetAppname，不能覆盖成 appName
+            SendRpcService::instance()->createRpcSender(targetAppname, ip, UNI_RPC_PORT_BASE);
+            SendRpcService::instance()->setTargetAppName(targetAppname, targetAppname);
+        }
         // 设置为文件传输的连接状态
         Comshare::instance()->updateStatus(CURRENT_STATUS_TRAN_CONNECT);
         Comshare::instance()->updateComdata(appName, targetAppname, ip);
@@ -573,6 +581,35 @@ void HandleRpcService::handleOffline(const QString ip)
     }
 }
 
+bool compatRpcRequiresAuth(int type)
+{
+    // UT-2026-0142 加固：默认消息必须带会话令牌；以下类型豁免。
+    // 旧协议键鼠协同（1014~1021）全程没有登录步骤，发起方报文天然不带令牌，
+    // 若纳入门禁，V20 发起协同时首条 APPLY_SHARE_CONNECT 会被直接丢弃（首次协同无反应）。
+    // 与 V20 主线一致：协同消息不凭令牌，而由本机用户对连接申请的确认兜底；
+    // 且本 compat 的 SHARE_START 处理只更新状态、不启动 barrierc（barrierc 由应用层
+    // 在用户接受后启动），放行这些报文不会造成远程键鼠接管。
+    switch (type) {
+    case LOGIN_INFO:
+    case LOGIN_RESULT:
+    case PAIR_CRED: // 配对引导：登录前回传凭据，安全性由按对端 IP 的在途配对校验保证
+    case RPC_PING:
+    case SEARCH_DEVICE_BY_IP:
+    case DISCOVER_BY_TCP:
+    case APPLY_SHARE_CONNECT:
+    case APPLY_SHARE_CONNECT_RES:
+    case APPLY_SHARE_DISCONNECT:
+    case SHARE_START:
+    case SHARE_START_RES:
+    case SHARE_STOP:
+    case DISCONNECT_CB:
+    case DISAPPLY_SHARE_CONNECT:
+        return false;
+    default:
+        return true;
+    }
+}
+
 void HandleRpcService::startRemoteServer(const quint16 port)
 {
     if (_rpc.isNull() && port != UNI_RPC_PORT_TRANS)
@@ -602,20 +639,6 @@ void HandleRpcService::startRemoteServer(const quint16 port)
     QPointer<HandleRpcService> self = this;
     UNIGO([self]() {
         // 这里已经是线程或者协程
-        static const auto requiresAuth = [](int type) -> bool {
-            switch (type) {
-            case LOGIN_INFO:
-            case LOGIN_RESULT:
-            case PAIR_CRED: // 配对引导：登录前回传凭据，安全性由按对端 IP 的在途配对校验保证
-            case RPC_PING:
-            case SEARCH_DEVICE_BY_IP:
-            case DISCOVER_BY_TCP:
-                return false;
-            default:
-                return true;
-            }
-        };
-
         while (!self.isNull()) {
             IncomeData indata;
             _income_chan >> indata;
@@ -630,7 +653,7 @@ void HandleRpcService::startRemoteServer(const quint16 port)
                 continue;
             }
 
-            if (requiresAuth(indata.type)) {
+            if (compatRpcRequiresAuth(indata.type)) {
                 // UT-2026-0142：校验报文里的随机会话令牌与来源地址的会话令牌一致，
                 // 仅“已登录”不足以防 NAT/DHCP 地址复用或同 IP 多设备绕过。
                 const QString peerIp = QString(indata.peer.c_str());
@@ -643,8 +666,11 @@ void HandleRpcService::startRemoteServer(const quint16 port)
                 if (!tokenOk) {
                     ELOG << "auth required but token mismatch from " << peerIp.toStdString()
                          << ", drop message type=" << indata.type;
+                    // 必须按原消息类型回应答：回 UNKOWN 会让调用方的应答配对错位，
+                    // 后续所有 RPC 读到错误应答，最终在解析异常时崩溃
                     OutData data;
-                    data.type = UNKOWN;
+                    data.type = indata.type;
+                    data.json = co::Json({ { "result", false }, { "msg", "unauthorized" } }).str();
                     _outgo_chan << data;
                     continue;
                 }
@@ -808,8 +834,9 @@ void HandleRpcService::startRemoteServer(const quint16 port)
                 break;
             }
             default:{
+                // 未知类型也要按原类型回应答，避免调用方应答队列错位
                 OutData data;
-                data.type = UNKOWN;
+                data.type = indata.type;
                 _outgo_chan << data;
                 break;
             }
