@@ -200,6 +200,7 @@ void TransferHelper::registBtn()
 
 void TransferHelper::sendFiles(const QString &ip, const QString &devName, const QStringList &fileList)
 {
+    d->role = Server;
     d->who = devName;
     d->targetDeviceIp = ip;
     d->readyToSendFiles = fileList;
@@ -371,10 +372,11 @@ void TransferHelper::updateProgress(int value, const QString &remainTime)
         // 在通知中心中，如果通知内容包含“%”且actions中存在“cancel”，则不会在通知中心显示
         QStringList actions { NotifyCancelAction, tr("Cancel") };
         // dde-session-ui 5.7.2.2 版本后，支持设置该属性使消息不进通知中心
-        QVariantMap hitMap { { "x-deepin-ShowInNotifyCenter", false } };
+        QVariantMap hitMap { { "x-deepin-ShowInNotifyCenter", false },
+                             { "suppress-sound", true } };
         QString msg(tr("File receiving %1% | Remaining time %2").arg(QString::number(value), remainTime));
 
-        d->notifyMessage(msg, actions, 15 * 1000, hitMap, true);
+        d->notifyMessage(msg, actions, 0, hitMap, true);
         return;
     }
 #endif

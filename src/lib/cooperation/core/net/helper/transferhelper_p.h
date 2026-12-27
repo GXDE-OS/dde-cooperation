@@ -56,7 +56,7 @@ private:
 
     QStringList readyToSendFiles;
 
-    TransferHelper::TransferType role;
+    TransferHelper::TransferType role { TransferHelper::Server };
     QString who;
 
     QAtomicInt status { TransferHelper::Idle };
