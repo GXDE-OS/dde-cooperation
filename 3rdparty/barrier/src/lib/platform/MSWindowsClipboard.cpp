@@ -100,6 +100,13 @@ MSWindowsClipboard::empty()
 void
 MSWindowsClipboard::add(EFormat format, const std::string& data)
 {
+    // TODO(GXDE): implement IClipboard::kRawMime for the Windows backend.
+    // Windows currently only produces and consumes Barrier's kBitmap (BMP
+    // DIB), so image clipboard data from updated Wayland peers is converted
+    // through BMP. Add generation/consumption of original image MIME payloads
+    // (including registered PNG/JPEG clipboard formats) so GXDE Windows peers
+    // can take part in the lossless kRawMime pass-through while keeping
+    // kBitmap as the fallback for older peers.
     LOG((CLOG_DEBUG "add %d bytes to clipboard format: %d", data.size(), format));
 
     // convert data to win32 form

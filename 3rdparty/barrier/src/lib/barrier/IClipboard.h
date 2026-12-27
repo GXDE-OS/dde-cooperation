@@ -51,6 +51,11 @@ public:
     14 byte header (i.e. starting at the INFOHEADER) and with the image
     data immediately following the 40 byte INFOHEADER.
 
+    \c kRawMime is a GXDE extension carrying one or more original MIME
+    payloads. It is used for lossless image clipboard passthrough between
+    updated peers; older peers ignore unknown clipboard formats while
+    unmarshalling, so kBitmap remains the compatibility fallback.
+
     \c kHTML is a text format encoded in UTF-8 and containing a valid
     HTML fragment (but not necessarily a complete HTML document).
     Newlines are LF.
@@ -59,6 +64,7 @@ public:
         kText,            //!< Text format, UTF-8, newline is LF
         kHTML,            //!< HTML format, HTML fragment, UTF-8, newline is LF
         kBitmap,        //!< Bitmap format, BMP 24/32bpp, BI_RGB
+        kRawMime,        //!< Original MIME payloads (GXDE extension)
         kNumFormats        //!< The number of clipboard formats
     };
 

@@ -256,6 +256,37 @@ if (UNIX)
             list (APPEND libs Xi)
         endif()
 
+        # GXDE Wayland input backend (flakewm).
+        # The X11 backend remains available and is used as a fallback.
+        if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+            pkg_check_modules (WAYLAND_CLIENT REQUIRED wayland-client)
+            pkg_check_modules (LIBXKBCOMMON REQUIRED xkbcommon)
+            pkg_check_modules (LIBEI REQUIRED libei-1.0)
+            find_program (WAYLAND_SCANNER wayland-scanner REQUIRED)
+            add_definitions (-DHAVE_WAYLAND_BACKEND=1)
+            include_directories (
+                ${WAYLAND_CLIENT_INCLUDE_DIRS}
+                ${LIBXKBCOMMON_INCLUDE_DIRS}
+                ${LIBEI_INCLUDE_DIRS}
+            )
+            link_directories (
+                ${WAYLAND_CLIENT_LIBRARY_DIRS}
+                ${LIBXKBCOMMON_LIBRARY_DIRS}
+                ${LIBEI_LIBRARY_DIRS}
+            )
+            list (APPEND libs
+                ${WAYLAND_CLIENT_LIBRARIES}
+                ${LIBXKBCOMMON_LIBRARIES}
+                ${LIBEI_LIBRARIES}
+            )
+        endif()
+
+    endif()
+
+    if (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND WAYLAND_SCANNER)
+        # WaylandScreen.h is included by ClientApp/ServerApp, so the generated
+        # protocol headers must be visible outside src/lib/platform as well.
+        include_directories ("${CMAKE_CURRENT_BINARY_DIR}/src/lib/platform/wayland-protocols")
     endif()
 
     # For config.h, set some static values; it may be a good idea to make

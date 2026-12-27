@@ -44,6 +44,9 @@
 #include "platform/MSWindowsScreen.h"
 #elif WINAPI_XWINDOWS
 #include "platform/XWindowsScreen.h"
+#ifdef HAVE_WAYLAND_BACKEND
+#include "platform/WaylandScreen.h"
+#endif
 #elif WINAPI_CARBON
 #include "platform/OSXScreen.h"
 #endif
@@ -164,6 +167,15 @@ ClientApp::createScreen()
     return new barrier::Screen(new MSWindowsScreen(
         false, args().m_noHooks, args().m_stopOnDeskSwitch, m_events), m_events);
 #elif WINAPI_XWINDOWS
+#ifdef HAVE_WAYLAND_BACKEND
+    if (WaylandScreen::shouldUse(false)) {
+        WaylandScreen* wayland = new WaylandScreen(false, m_events);
+        if (wayland->isValid())
+            return new barrier::Screen(wayland, m_events);
+        delete wayland;
+        LOG((CLOG_WARN "Wayland input backend unavailable, falling back to X11"));
+    }
+#endif
     return new barrier::Screen(new XWindowsScreen(
         new XWindowsImpl(),
         args().m_display, false, args().m_disableXInitThreads,

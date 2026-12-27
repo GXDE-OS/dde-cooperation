@@ -23,6 +23,56 @@ elseif (APPLE)
 elseif (UNIX)
     file(GLOB headers "XWindows*.h" "wayland*.h")
     file(GLOB sources "XWindows*.cpp")
+
+    if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        file(GLOB wayland_headers "Wayland*.h")
+        file(GLOB wayland_sources "Wayland*.cpp")
+        list(APPEND headers ${wayland_headers})
+        list(APPEND sources ${wayland_sources})
+    endif()
+
+    if (CMAKE_SYSTEM_NAME STREQUAL "Linux" AND WAYLAND_SCANNER)
+        set(WAYLAND_PROTOCOL_DIR "${CMAKE_CURRENT_SOURCE_DIR}/wayland-protocols")
+        set(WAYLAND_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/wayland-protocols")
+        file(MAKE_DIRECTORY "${WAYLAND_GENERATED_DIR}")
+
+        macro(generate_wayland_protocol name header)
+            # Generate at configure time so the headers are available to all
+            # targets (ClientApp/ServerApp include WaylandScreen.h) regardless
+            # of the build order.
+            execute_process(
+                COMMAND ${WAYLAND_SCANNER} client-header
+                        "${WAYLAND_PROTOCOL_DIR}/${name}.xml"
+                        "${WAYLAND_GENERATED_DIR}/${header}"
+                RESULT_VARIABLE result
+                ERROR_VARIABLE error)
+            if (NOT result EQUAL 0)
+                message(FATAL_ERROR "wayland-scanner failed for ${name}: ${error}")
+            endif()
+            execute_process(
+                COMMAND ${WAYLAND_SCANNER} private-code
+                        "${WAYLAND_PROTOCOL_DIR}/${name}.xml"
+                        "${WAYLAND_GENERATED_DIR}/${name}-protocol.c"
+                RESULT_VARIABLE result
+                ERROR_VARIABLE error)
+            if (NOT result EQUAL 0)
+                message(FATAL_ERROR "wayland-scanner failed for ${name}: ${error}")
+            endif()
+            list(APPEND sources "${WAYLAND_GENERATED_DIR}/${name}-protocol.c")
+            list(APPEND headers "${WAYLAND_GENERATED_DIR}/${header}")
+        endmacro()
+
+        generate_wayland_protocol(hyprland-input-capture-v1
+                                  hyprland-input-capture-v1-client-protocol.h)
+        generate_wayland_protocol(wlr-virtual-pointer-unstable-v1
+                                  wlr-virtual-pointer-unstable-v1-client-protocol.h)
+        generate_wayland_protocol(virtual-keyboard-unstable-v1
+                                  virtual-keyboard-unstable-v1-client-protocol.h)
+        generate_wayland_protocol(wlr-data-control-unstable-v1
+                                  wlr-data-control-unstable-v1-client-protocol.h)
+
+        include_directories("${WAYLAND_GENERATED_DIR}")
+    endif()
 endif()
 
 if (BARRIER_ADD_HEADERS)
